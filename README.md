@@ -1,34 +1,54 @@
-# Controller Map 0.1.0
+# 循枝 BranchTrail
 
-用于按接口阅读 Java Spring MVC 控制层的 IntelliJ IDEA 插件。使用 IDEA 的 Java PSI 读取源码，不调用 AI，不运行项目，不上传或改写业务代码。
+**0.3.0 · IntelliJ IDEA 插件**
 
-## 使用要求
+从一个 Spring MVC 接口出发，逐层展开 Java 分支、Service 实现、Mapper 和 MyBatis SQL。双击节点即可回到对应源码。插件使用 IDEA 的索引和 Java PSI 在本地分析，无需启动业务服务，不执行 SQL，不上传或改写业务代码。
 
-- **IntelliJ IDEA**：2024.3 或更高版本，需启用 Java 插件。
-- **项目 JDK**：可以查看 JDK 8 项目的源码。插件使用 IDEA 自带的运行环境，无需更换项目或本机的 JDK。
+## 安装与使用
 
-## 试用
+- **IDEA**：插件声明的最低版本为 2024.3，需启用 Java 插件。已在 IDEA 2025.3.2 确认加载。
+- **项目 JDK**：可阅读 JDK 8 项目的 Java 源码，无需更换项目或本机的 JDK。
 
-1. 确认 IDEA 满足上述版本要求。此预览版未签名，建议先在测试项目使用。
-2. 在 Settings → Plugins → 齿轮 → Install Plugin from Disk 选择 ControllerMap-0.1.0.zip（不是源码包），按 IDE 提示操作。
-3. 打开 Java 项目，等待索引，选择 View → Tool Windows → Controller Map。先打开某个控制器文件再打开工具窗口，会优先选中该类。可用类名、方法名、路径或注释搜索。
-4. 左侧选择类，右侧只列出映射方法。点方法旁的 + 展开这一条逻辑，继续点分支的 + 查看内部语句。双击节点或点「定位源码」打开对应源码位置。拖动画布空白处平移。源文件修改后点「刷新」。
-5. 想快速试用，可把 examples/OrderController.java 复制到临时 Spring Web 项目的 Java 源码根目录下的 sample 目录。它只用于静态阅读，不是可运行的服务。搜索 /api/orders，打开 create → if (service.exists(code)) → false · else，看到 service.create(code) 时另一个分支应仍折叠。双击此节点检查是否定位到调用处。
+1. 按下方步骤构建安装包，或使用已有的 `ControllerMap-0.3.0.zip`。GitHub 的 **Download ZIP** 是源码包，不能直接安装。
+2. 打开 **Settings → Plugins → ⚙ → Install Plugin from Disk**，选择安装包。当前预览版未签名，升级后重启 IDEA。
+3. 在 Java 项目中打开 **View → Tool Windows → Controller Map**。插件列表中显示为 **循枝 BranchTrail**，工具窗口沿用原名。
+4. 展开 **业务入口 → HTTP 接口**，选择 Controller 进入导图。首页其余七个分类标为「后续版本」。
 
-## 识别边界
+## 从接口读到 SQL
 
-- Java 源码中直接声明的 Spring @Controller、@RestController 与 @RequestMapping、@GetMapping、@PostMapping、@PutMapping、@PatchMapping、@DeleteMapping。按名称和导入识别，非运行时 Spring 路由注册表，路径常量保留为表达式。暂不解析继承、接口映射、自定义组合注解或 Kotlin。
-- 展示控制层方法的语句结构、条件、循环、调用和返回等。按源码结构而非运行时路径排列，不推演分支可达性，不进入被调用方法的实现。默认折叠部分简单赋值、普通 setter 等，可打开「显示顺序语句」查看。
-- 读取已有的紧邻源码注释，不支持写入个人笔记。没有后台定时扫描；手动刷新会重新生成图并清空展开状态。
+可按类名、全限定名、方法签名、路由或注释搜索。只命中部分方法时，点「查看全部接口」解除筛选。
 
-## 源码构建
+以 `return R.ok(service.save(order))` 为例，点击返回语句旁的 `+` 查看调用目标，再展开实现方法，沿业务分支找到 Mapper。展开 Mapper 方法可以查看 SQL 模板，双击 SQL 节点定位到 XML 或注解。
 
-仅安装时无需自行编译。如需从源码构建，macOS 示例命令如下。
+| 操作 | 效果 |
+| --- | --- |
+| 点击节点旁的 `+` 或 `−` | 只展开或折叠选中节点。先展开 `try / catch` 分组，再单独查看各分支。 |
+| 双击节点或按 Enter | 语句跳到调用处，实现节点跳到方法声明。 |
+| 显示顺序语句 | 展开默认聚合的普通赋值、简单 setter 等语句。 |
+| 返回 / HTTP 接口 | 恢复之前的目录或搜索结果。每个项目在会话内保留最近 10 个导图视图。 |
+| 重置 | 清空搜索和导图状态，回到项目首页，不重新扫描。 |
+| 刷新 | 修改源码后重新扫描，保留搜索和有效目录，重新折叠方法。 |
 
-    bash build.sh "/Applications/IntelliJ IDEA.app"
+### 试读一个分支
 
-Linux 传入含 lib 和 plugins/java/lib 的 IDE 安装目录。产物在 dist/。也可用 IDEA_SDK_CP 传入绝对路径组成的 SDK classpath，脚本不会自动下载依赖。
+把 [OrderController.java](examples/OrderController.java) 放到临时 Spring Web 项目 Java 源码根目录下的 `sample` 目录。搜索 `/api/orders`，依次展开 `create` → `if (service.exists(code))` → `false · else`。此时可以看到 `service.create(code)`，而 `true` 分支仍保持折叠。示例只包含服务接口，查看实现和 SQL 需要项目中存在相应源码与映射。
 
-在配好兼容的 Java PSI 及其运行时依赖后，运行 bash build.sh "/Applications/IntelliJ IDEA.app" test，或使用 IDEA_SDK_CP 指定完整依赖并运行 bash build.sh "" test。测试从本目录读取 examples，生成 map-*.png。测试使用 JavaCoreApplicationEnvironment 与无窗口 Swing 检查节点、折叠和源码偏移，并不覆盖完整 IDE 的插件加载、索引扫描或真实编辑器导航。不同字体可能影响图形坐标测试。
+## 识别范围
 
-src/main/java/dev/controllermap/ 下：MapToolWindow 负责工具窗口、索引和跳转，SpringReader 解析源码，Node 是节点模型，MindMap 负责绘图与交互。
+- 识别 Java 源码直接声明的 Spring `@Controller`、`@RestController`、`@RequestMapping` 及常用 HTTP 方法映射。路径常量保留为表达式。暂不解析继承映射、自定义组合注解或 Kotlin。
+- 按项目索引解析 Java 调用。抽象方法存在多个实现时列出候选，循环调用停止展开。运行时代理、外部依赖和无法解析的调用可能没有下一级。
+- MyBatis XML 按 `namespace` 和语句 `id` 匹配，可展开同文件内直接引用的 SQL 片段。也支持直接声明的 `@Select`、`@Insert`、`@Update`、`@Delete`。动态标签和参数保留原样，框架运行时生成的 SQL 不在展示范围内。
+
+## 从源码构建
+
+需要含 Java 插件的 IDEA、可用的 `java`、`javac`、`jar`、Bash 和 zip。以下 macOS 示例在子 Shell 中使用 IDEA 自带的编译器，并从 Homebrew OpenJDK 补充打包工具，不改变当前终端的默认环境。
+
+```bash
+(
+  export JAVA_HOME="/Applications/IntelliJ IDEA.app/Contents/jbr/Contents/Home"
+  export PATH="$JAVA_HOME/bin:/opt/homebrew/opt/openjdk/bin:$PATH"
+  bash build.sh "/Applications/IntelliJ IDEA.app"
+)
+```
+
+Linux 可将参数换成含 `lib` 和 `plugins/java/lib` 的 IDEA 安装目录。也可通过 `IDEA_SDK_CP` 指定完整 SDK 类路径。构建产物位于 `dist/ControllerMap-0.3.0.zip`。

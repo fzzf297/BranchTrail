@@ -1,0 +1,8 @@
+# Local design materials, progress notes and test assets
+/docs/
+/tests/
+/map-*.png
+
+# Plugin build output
+/out/
+/dist/

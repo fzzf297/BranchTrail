@@ -30,7 +30,16 @@ final class SpringReader {
     private static final Set<String> MAPPINGS = Set.of("GetMapping", "PostMapping", "PutMapping",
             "DeleteMapping", "PatchMapping", "RequestMapping");
     private final Links links;
-    SpringReader(Links links) { this.links = links; }
+    private final CallTree calls;
+
+    SpringReader(Links links) {
+        this(links, null);
+    }
+
+    SpringReader(Links links, CallTree calls) {
+        this.links = links;
+        this.calls = calls;
+    }
 
     List<Controller> read(PsiJavaFile file, String path) {
         List<Controller> result = new ArrayList<>();
@@ -176,6 +185,17 @@ final class SpringReader {
     }
 
     private Node node(Node.Kind kind, String label, PsiElement source, List<Node> children) {
+        if (calls != null && source instanceof PsiStatement statement && !(statement instanceof PsiBlockStatement)) {
+            var targets = calls.targets(statement);
+            if (!targets.isEmpty()) {
+                targets.addAll(children);
+                children = targets;
+            }
+        }
+        return snapshot(kind, label, source, children);
+    }
+
+    private Node snapshot(Node.Kind kind, String label, PsiElement source, List<Node> children) {
         return new Node(kind, label, "", comment(source), links.jump(source), children, null);
     }
 
@@ -186,8 +206,8 @@ final class SpringReader {
         if (s instanceof PsiIfStatement branch) {
             var items = new ArrayList<Node>();
             PsiStatement yes = branch.getThenBranch(), no = branch.getElseBranch();
-            if (yes != null) items.add(node(BRANCH, "true", yes, statement(yes)));
-            if (no != null) items.add(node(BRANCH, "false · else", no, statement(no)));
+            if (yes != null) items.add(snapshot(BRANCH, "true", yes, statement(yes)));
+            if (no != null) items.add(snapshot(BRANCH, "false · else", no, statement(no)));
             return List.of(node(BRANCH, "if (" + text(branch.getCondition()) + ")", branch, items));
         }
         if (s instanceof PsiLoopStatement l) {
@@ -200,10 +220,16 @@ final class SpringReader {
             var groups = new ArrayList<Node>();
             String resources = t.getResourceList() == null ? "" : " " + t.getResourceList().getText();
             groups.add(node(BRANCH, "try" + resources, s, block(t.getTryBlock())));
-            for (PsiCatchSection c : t.getCatchSections())
+            for (PsiCatchSection c : t.getCatchSections()) {
                 groups.add(node(BRANCH, "catch (" + text(c.getParameter()) + ")", c, block(c.getCatchBlock())));
-            if (t.getFinallyBlock() != null) groups.add(node(BRANCH, "finally", t.getFinallyBlock(), block(t.getFinallyBlock())));
-            return groups;
+            }
+            String title = groups.size() > 1 ? "try / catch" : "try";
+            PsiCodeBlock cleanup = t.getFinallyBlock();
+            if (cleanup != null) {
+                title += " / finally";
+                groups.add(node(BRANCH, "finally", cleanup, block(cleanup)));
+            }
+            return List.of(snapshot(BRANCH, title, t, groups));
         }
         if (s instanceof PsiSwitchStatement sw)
             return List.of(node(BRANCH, "switch (" + text(sw.getExpression()) + ")", s, block(sw.getBody())));

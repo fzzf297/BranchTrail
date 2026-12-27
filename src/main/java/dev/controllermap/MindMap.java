@@ -17,7 +17,7 @@ final class MindMap extends JPanel {
     private static final int PAD = 28, GAP = 44, ROW_GAP = 15;
     private final IdentityHashMap<Node, List<Node>> loaded = new IdentityHashMap<>();
     private final Set<Node> open = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Set<Node> pending = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<Node, Boolean> pending = new IdentityHashMap<>();
     private final List<Tile> tiles = new ArrayList<>();
     private final BiConsumer<Node,Consumer<List<Node>>> loader;
     private final Consumer<String> status;
@@ -112,11 +112,17 @@ final class MindMap extends JPanel {
         selected = root;
         rebuild();
     }
-    void zoom(int delta) {
+    int zoom(int delta) {
         zoom = Math.max(.6, Math.min(1.6, Math.round((zoom+delta*.1)*10)/10.0));
         rebuild();
+        return (int) Math.round(zoom * 100);
     }
     void reset() { zoom = 1; showRoot(root,placeholder); }
+
+    void leave() {
+        generation++;
+        pending.clear();
+    }
 
     private boolean canOpen(Node n) {
         if (loaded.containsKey(n)) return !loaded.get(n).isEmpty();
@@ -124,19 +130,34 @@ final class MindMap extends JPanel {
     }
 
     private void toggle(Node n) {
-        if (!canOpen(n) || pending.contains(n)) return;
+        if (!canOpen(n)) return;
+        if (pending.containsKey(n)) {
+            boolean expand = !pending.get(n);
+            pending.put(n, expand);
+            status.accept(expand ? "正在读取 " + n.title : "已取消展开");
+            repaint();
+            return;
+        }
         if (n.readBody != null && !loaded.containsKey(n)) {
             int requested = generation;
-            pending.add(n);
-            status.accept("正在读取 " + n.subtitle);
+            pending.put(n, true);
+            status.accept("正在读取 " + n.title);
             repaint();
             loader.accept(n, body -> {
                 if (requested != generation) return;
-                pending.remove(n);
-                if (body == null) { status.accept("读取失败，请刷新或查看 IDE 日志"); repaint(); return; }
-                loaded.put(n, body);
-                if (body.isEmpty()) { status.accept("没有可显示的方法体"); repaint(); return; }
-                if (selected == n) expand(n);
+                boolean wanted = Boolean.TRUE.equals(pending.remove(n));
+                if (body != null) loaded.put(n, body);
+                if (!wanted || body == null || body.isEmpty()) {
+                    if (wanted && selected == n) {
+                        status.accept(body == null ? "读取失败，请重试或刷新" : "没有可显示的方法体");
+                    }
+                    repaint();
+                } else if (selected == n) {
+                    expand(n);
+                } else {
+                    open.add(n);
+                    rebuild();
+                }
             });
             return;
         }
@@ -156,7 +177,9 @@ final class MindMap extends JPanel {
     }
 
     private void reveal(Node n, boolean children) {
+        int requested = generation;
         SwingUtilities.invokeLater(() -> {
+            if (requested != generation || selected != n) return;
             Tile tile = tiles.stream().filter(t -> t.node == n).findFirst().orElse(null);
             if (tile == null) return;
             Rectangle r = new Rectangle(tile.rect);
@@ -178,7 +201,13 @@ final class MindMap extends JPanel {
 
     @Override public String getToolTipText(MouseEvent e) {
         Tile t = hit(e.getPoint());
-        return t==null ? null : t.node.summary();
+        if (t == null) return null;
+        if (t.node.kind == SQL) {
+            String sql = t.node.subtitle.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                    .replace("\n", "<br>");
+            return "<html><body width='480'>" + sql + "</body></html>";
+        }
+        return t.node.summary();
     }
     private Tile hit(Point p) {
         for (Tile t : tiles) if (t.rect.contains(p.x/zoom,p.y/zoom)) return t;
@@ -211,7 +240,8 @@ final class MindMap extends JPanel {
                 .stream().map(this::measure).toList() : List.<Plan>of();
         int text = Math.max(getFontMetrics(headline(n)).stringWidth(n.title),
                 Math.max(getFontMetrics(small()).stringWidth(n.subtitle),getFontMetrics(small()).stringWidth(n.comment)));
-        int w = Math.clamp(text + 30 + (canOpen(n) ? 26 : 0),110,n.kind == ROUTE ? 350 : 305);
+        int limit = n.kind == SQL || (n.kind == CALL && !n.subtitle.isEmpty()) ? 460 : n.kind == ROUTE ? 350 : 305;
+        int w = Math.clamp(text + 30 + (canOpen(n) ? 26 : 0), 110, limit);
         int h = 38 + (n.subtitle.isBlank()?0:18) + (n.comment.isBlank()?0:19);
         int span = Math.max(h,kids.stream().mapToInt(Plan::span).sum()+Math.max(0,kids.size()-1)*ROW_GAP);
         return new Plan(n,w,h,span,kids);
@@ -278,6 +308,7 @@ final class MindMap extends JPanel {
                     case EXIT -> new Color(197,100,114);
                     case BRANCH -> new Color(210,140,54);
                     case CALL -> new Color(78,137,207);
+                    case SQL -> new Color(66, 168, 126);
                     case CODE -> mix(bg,fg,.45);
                 };
                 boolean active=n==selected;
@@ -291,7 +322,9 @@ final class MindMap extends JPanel {
                 g.setFont(small());
                 int baseline=r.y+23;
                 if (!n.subtitle.isEmpty()) {
-                    g.setColor(mix(bg,fg,.78));line(g,n.subtitle,r.x+13,baseline+=18,span);
+                    g.setColor(mix(bg, fg, .78));
+                    String preview = n.kind == SQL ? n.subtitle.replace('\n', ' ') : n.subtitle;
+                    line(g, preview, r.x + 13, baseline += 18, span);
                 }
                 if (!n.comment.isEmpty()) {
                     g.setColor(accent);line(g,n.comment,r.x+13,baseline+19,span);
@@ -300,7 +333,7 @@ final class MindMap extends JPanel {
                     int x=r.x+r.width-15, y=(int)r.getCenterY();
                     g.setColor(mix(bg,c,.18));g.fillOval(x-9,y-9,18,18);
                     g.setColor(fg);g.setStroke(new BasicStroke(1.25f));
-                    if (pending.contains(n)) g.drawString("…",x-6,y+2);
+                    if (Boolean.TRUE.equals(pending.get(n))) g.drawString("…",x-6,y+2);
                     else {
                         g.drawLine(x-4,y,x+4,y);
                         if (!open.contains(n)) g.drawLine(x,y-4,x,y+4);

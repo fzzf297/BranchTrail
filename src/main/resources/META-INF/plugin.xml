@@ -1,13 +1,13 @@
 <idea-plugin>
     <id>dev.controllermap.java</id>
-    <name>Controller Map</name>
-    <vendor>Controller Map</vendor>
-    <version>0.1.0</version>
+    <name>循枝 BranchTrail</name>
+    <vendor>BranchTrail</vendor>
+    <version>0.3.0</version>
     <idea-version since-build="243"/>
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.java</depends>
     <description><![CDATA[
-        Browse directly annotated Java Spring MVC controllers, routes and method bodies in a
+        Explore Spring MVC endpoints, Java implementations and MyBatis SQL in a
         local expandable logic map. Read nearby source comments and jump to a source node.
         No runtime data collection or AI inference.
     ]]></description>

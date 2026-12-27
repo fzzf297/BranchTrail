@@ -5,7 +5,7 @@ import java.util.function.Supplier;
 
 /** A snapshot of a source occurrence, not a resolved runtime target. Identity is per occurrence. */
 final class Node {
-    enum Kind { CLASS, ROUTE, BRANCH, CALL, EXIT, CODE }
+    enum Kind { CLASS, ROUTE, BRANCH, CALL, EXIT, CODE, SQL }
     final Kind kind;
     final String title, subtitle, comment;
     final Runnable jump;
